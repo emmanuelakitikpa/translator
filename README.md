@@ -1,139 +1,127 @@
-# pdf-translator
+# Translator
 
-Traduit un PDF d'une langue vers une autre en conservant :
-- le texte (traduit)
-- les tableaux (structure + cellules traduites)
-- les images (recopiées à leur place)
-- la mise en forme (titres, sous-titres, gras, italique)
-- le texte détecté **dans** les images (OCR), affiché en légende traduite
+> Translate a PDF into another language while keeping its text, tables, images and formatting. The foundation of a tool for writing and translating books with AI.
 
-## Structure du projet
+## Why Translator
 
-```
-pdf_translator_pro/
-├── src/pdf_translator/
-│   ├── __init__.py          # point d'entrée du package (expose translate_pdf)
-│   ├── __main__.py          # permet `python -m pdf_translator`
-│   ├── cli.py                # interface en ligne de commande
-│   ├── config.py              # constantes et seuils centralisés
-│   ├── formatting.py          # détection gras/italique/titres
-│   ├── ocr.py                 # reconnaissance de texte dans les images
-│   ├── pipeline.py             # orchestration complète (translate_pdf)
-│   ├── extraction/            # lecture du PDF source
-│   │   ├── tables.py
-│   │   ├── text_blocks.py
-│   │   ├── images.py
-│   │   ├── headers_footers.py
-│   │   └── page.py
-│   ├── translation/           # traduction des textes extraits
-│   │   ├── engine.py           # Google Translate + secours MyMemory
-│   │   └── batch.py            # déduplication + parallélisation
-│   └── generation/             # reconstruction du PDF final
-│       ├── styles.py
-│       ├── flowables.py
-│       └── pdf_builder.py
-├── run.py                     # lancement rapide sans installation
-├── pyproject.toml
-├── requirements.txt
-└── README.md
-```
+Writing a book, and then translating it, should not mean losing time or meaning. Translator starts with the hardest part: translating a whole document without destroying its structure.
 
-Chaque dossier a une seule responsabilité : si tu dois corriger un bug sur
-les tableaux, tu sais que ça se passe dans `extraction/tables.py`, pas besoin
-de fouiller un fichier de 800 lignes.
+## What it does
 
-## Traduction avec DeepL (recommandé)
+Translates a PDF from one language to another while preserving:
 
-Par défaut, l'outil utilise Google Translate (traduction plutôt littérale,
-parfois mot à mot). **DeepL donne une traduction bien plus fidèle au sens
-et au contexte.** Si tu as une clé API DeepL :
+- the **text** (translated),
+- the **tables** (structure and cells translated),
+- the **images** (copied back in place),
+- the **formatting** (titles, subtitles, bold, italic),
+- the **text inside images**, detected with OCR and shown as a translated caption.
+
+### Translation engines
+
+| Engine | Role |
+| :----- | :--- |
+| **DeepL** | Recommended: closest to the meaning and context. Needs an API key. |
+| **Google Translate** | Default when no DeepL key is set. |
+| **MyMemory** | Last-resort fallback. |
+
+If one engine is unavailable (missing key, quota reached), Translator falls back to the next one, so a translation never stops because of a single service.
+
+## Tech stack
+
+- Python 3.9+
+- `pdfplumber` and `PyMuPDF` to read the PDF, `ReportLab` to rebuild it
+- `deep-translator` and the DeepL API for translation
+- `pytesseract` (Tesseract OCR) for text in images
+- `pytest` for tests
+
+## Getting started
 
 ```bash
-# Option 1 : variable d'environnement (recommandé, la clé n'apparaît pas
-# dans l'historique de commandes)
-export DEEPL_API_KEY="ta-cle-ici:fx"      # Mac/Linux
-setx DEEPL_API_KEY "ta-cle-ici:fx"        # Windows (PowerShell : $env:DEEPL_API_KEY="...")
-pdf-translator document.pdf
+# 1. Clone the repository
+git clone https://github.com/emmanuelakitikpa/translator.git
+cd translator
 
-# Option 2 : directement en argument
-pdf-translator document.pdf --deepl-key "ta-cle-ici:fx"
+# 2. Install (recommended)
+pip install -e .
 ```
 
-**Note sur le format de la clé** : les clés gratuites DeepL se terminent
-par `:fx` (ex: `a1b2c3d4-...:fx`) — le programme détecte automatiquement
-s'il s'agit d'une clé gratuite ou payante (Pro) et utilise la bonne adresse
-d'API en conséquence.
+Or, without installing the package:
 
-Si DeepL est indisponible (clé absente, invalide, ou quota mensuel
-dépassé), le programme bascule automatiquement sur Google Translate, puis
-sur MyMemory en dernier recours — la traduction ne s'arrête jamais
-totalement à cause d'un seul service.
-
-## Installation
-
-### Option A — rapide, sans installation
 ```bash
 pip install -r requirements.txt
 python run.py document.pdf
 ```
 
-### Option B — installation propre (commande système)
+**Optional: OCR.** To translate text inside images, install [Tesseract](https://github.com/tesseract-ocr/tesseract) on your machine (`brew install tesseract tesseract-lang` on Mac, `apt install tesseract-ocr tesseract-ocr-fra` on Linux). Without it, Translator works normally and simply skips text in images.
+
+**Optional: DeepL.**
+
 ```bash
-pip install -e .
-pdf-translator document.pdf
+export DEEPL_API_KEY="your-key-here:fx"   # Mac / Linux
 ```
 
-### OCR (texte dans les images) — optionnel mais recommandé
-Nécessite Tesseract installé sur la machine (pas seulement le module Python) :
-- **Windows** : https://github.com/UB-Mannheim/tesseract/wiki (installer avec les packs de langue français + anglais)
-- **Mac** : `brew install tesseract tesseract-lang`
-- **Linux** : `apt install tesseract-ocr tesseract-ocr-fra`
+On Windows PowerShell: `$env:DEEPL_API_KEY="your-key-here:fx"`. Free keys end with `:fx`, and Translator detects free and Pro keys automatically.
 
-Si Tesseract n'est pas installé, le programme continue de fonctionner
-normalement — il ignore simplement la détection de texte dans les images.
-
-## Utilisation
+## Usage
 
 ```bash
-# Fenêtres de sélection de fichiers (par défaut si rien n'est précisé)
+# Pick a file with a file dialog (default if nothing is specified)
 pdf-translator
 
-# Ligne de commande directe
+# Direct command line
 pdf-translator document.pdf -o document_fr.pdf --source en --cible fr
 
-# En tant que module Python
-python -c "from pdf_translator import translate_pdf; translate_pdf('doc.pdf')"
+# As a Python module
+python -m pdf_translator document.pdf --source en --cible fr
 ```
 
-## Utilisation programmatique (pour intégration future : app web, SaaS)
+From Python code:
 
 ```python
 from pdf_translator import translate_pdf
 
-def mon_log(message):
-    # ex: envoyer le message à une interface web au lieu de print()
-    ...
-
-chemin_resultat = translate_pdf(
+result_path = translate_pdf(
     "document.pdf",
     chemin_sortie="document_fr.pdf",
     source="en",
     cible="fr",
-    on_log=mon_log,
 )
 ```
 
-## Limites connues
+## Project structure
 
-- La mise en forme (gras/italique) est détectée par ligne, pas mot par mot.
-- Le texte dans les images est traduit et affiché en légende, mais l'image
-  elle-même n'est pas modifiée (les pixels restent dans la langue d'origine).
-- Le document reconstruit ne peut pas être identique à 100 % à l'original :
-  c'est un nouveau PDF généré à partir du texte extrait, pas une copie
-  pixel-perfect.
+```text
+src/pdf_translator/
+├── extraction/     # reading the source PDF (text, tables, images, headers)
+├── translation/    # translation engines, batching, deduplication
+├── generation/     # rebuilding the translated PDF
+├── core/           # blocks, pages, languages, errors
+├── ocr.py          # text recognition in images
+├── pipeline.py     # full orchestration (translate_pdf)
+└── cli.py          # command line interface
+tests/              # automated tests
+```
 
-## Configuration des seuils
+## Known limits
 
-Tous les seuils (taille des lignes courtes, fréquence de détection des
-en-têtes de page, taille des blocs de traduction...) sont centralisés dans
-`src/pdf_translator/config.py`, pour être ajustés à un seul endroit.
+- Bold and italic are detected per line, not word by word.
+- Text inside images is translated and shown as a caption; the image itself is not modified.
+- The result is a new PDF built from the extracted text, so it cannot be 100% identical to the original.
+
+## Roadmap
+
+- [x] PDF translation with tables, images, formatting and OCR
+- [x] DeepL support with automatic fallback
+- [ ] Web interface (an early prototype is in `api.py` and `frontend/`)
+- [ ] AI-assisted book writing, chapter by chapter
+- [ ] Support for more document formats
+
+## Project status
+
+In progress. This project is built in public.
+
+## Author
+
+**Emmanuel Akitikpa**, physics and chemistry student building AI systems.
+
+[GitHub](https://github.com/emmanuelakitikpa) · [X](https://x.com/EAkitikpa) · [Substack](https://substack.com/@emmanuelakitikpa)
